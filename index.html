@@ -273,6 +273,10 @@ function undo(){
   if(PW){var c=decryptSecure(PW,DATA.secure);if(c)CONTACTS=c;}
   markDirty();render();toast('↩ Отменено: '+u.label);
 }
+/* v13.15: сумма взноса со знаком (возврат — минус) и комментарий к взносу */
+function incMoney(n){return n<0?'<span class="money neg">'+fmt(n)+'</span>':'<span class="money pos">+'+fmt(n)+'</span>';}
+function noteHTML(t){return t?'<div class="ds" style="font-size:13px;color:var(--muted)">💬 '+esc(t)+'</div>':'';}
+function groupNotes(items){var o=[];items.forEach(function(x){if(x.note&&o.indexOf(x.note)<0)o.push(x.note);});return o;}
 function normPhone(s){return String(s||'').replace(/\D/g,'');}
 
 /* ===== выборки и расчёты ===== */
@@ -449,7 +453,7 @@ function render(){
   else h+=viewAdmin();
 
   h+='<footer>'+(REMOTE?'Данные обновляет казначей — страница всегда показывает свежую версию.':'Страница работает без интернета и обновляется вручную.')+
-     '<div class="updated">Касса класса · сборка v'+(DATA.meta.build||1)+'.14'+
+     '<div class="updated">Касса класса · сборка v'+(DATA.meta.build||1)+'.15'+
      (DATA.meta.keeper?' · '+esc(DATA.meta.keeper):'')+'</div></footer>';
   h+='</div>';
 
@@ -609,8 +613,8 @@ function openKid(id){
   if(!hist.length)h+='<div class="empty">Платежей пока нет</div>';
   hist.forEach(function(x){
     h+='<div class="exp-item"><div class="top"><span><span class="tag">'+esc(artName(x.article))+'</span>'+
-       (x.method?'<span class="dt">'+esc(x.method)+'</span>':'')+'</span><span class="money pos">+'+fmt(x.amount)+'</span></div>'+
-       '<div class="dt">'+dateRu(x.date)+'</div></div>';
+       (x.method?'<span class="dt">'+esc(x.method)+'</span>':'')+'</span>'+incMoney(x.amount)+'</div>'+
+       noteHTML(x.note)+'<div class="dt">'+dateRu(x.date)+'</div></div>';
   });
   showModal(h);
 }
@@ -1075,10 +1079,11 @@ function adminLog(){
       var g=r.g,k=kidById(g.child),one=(g.items.length===1);
       var tag=one?artName(g.items[0].article):(g.items.length+' '+plural(g.items.length,'сбор','сбора','сборов'));
       h+='<div class="exp-item"><div class="top"><span><span class="tag pos">'+esc(tag)+'</span>'+esc(k?k.name:'?')+'</span>'+
-         '<span><span class="money pos">+'+fmt(g.sum)+'</span> '+
+         '<span>'+incMoney(g.sum)+' '+
          (one?'<button class="btn sm sec" onclick="editInc(\''+g.items[0].id+'\')">✎</button> <button class="btn sm red" onclick="delOp(\'inc\',\''+g.items[0].id+'\')">✕</button>'
              :'<button class="btn sm sec" onclick="openPay(\''+g.key+'\')">👁 разбивка</button>')+
          '</span></div>'+
+         groupNotes(g.items).map(noteHTML).join('')+
          '<div class="dt">'+dateRu(g.date)+(g.method?' · '+esc(g.method):'')+'</div></div>';
     }else{
       var x=r.o;
@@ -1095,12 +1100,12 @@ function openPay(key){
   var k=kidById(g.child);
   var h='<h2>💳 Поступление<button class="x" onclick="closeModal()">✕</button></h2>';
   h+='<div class="hint">'+esc(k?k.name:'?')+' · '+dateRu(g.date)+(g.method?' · '+esc(g.method):'')+'</div>';
-  h+='<div class="ktot" style="margin:8px 0 2px"><div class="big">Всего +'+fmt(g.sum)+'</div>'+
+  h+='<div class="ktot" style="margin:8px 0 2px"><div class="big">Всего '+(g.sum<0?fmt(g.sum):'+'+fmt(g.sum))+'</div>'+
      '<div class="sub">'+g.items.length+' '+plural(g.items.length,'сбор','сбора','сборов')+' в одном переводе</div></div>';
   h+='<h3>На какие сборы разложено</h3>';
   g.items.forEach(function(x){
-    h+='<div class="row"><div class="nm">'+esc(artName(x.article))+'</div>'+
-       '<span><span class="money pos">+'+fmt(x.amount)+'</span> '+
+    h+='<div class="row"><div class="nm">'+esc(artName(x.article))+(x.note?'<small>💬 '+esc(x.note)+'</small>':'')+'</div>'+
+       '<span>'+incMoney(x.amount)+' '+
        '<button class="btn sm sec" onclick="editInc(\''+x.id+'\')">✎</button> '+
        '<button class="btn sm red" onclick="delPayItem(\''+key+'\',\''+x.id+'\')">✕</button></span></div>';
   });
@@ -1128,9 +1133,13 @@ function editInc(id){
   h+='<div class="grid2"><div><label class="f">Дата</label><input type="date" id="ei-date" value="'+esc(x.date)+'"></div>';
   h+='<div><label class="f">Сумма, ₽</label><input type="number" id="ei-sum" inputmode="numeric" value="'+x.amount+'"></div></div>';
   h+='<label class="f">Способ оплаты</label><select id="ei-m">';
-  ['Сбер','Тинькофф','ВТБ','Озон','Альфа','наличные','другое'].forEach(function(m){
+  var mlist=['Сбер','Тинькофф','ВТБ','Озон','Альфа','наличные','другое'];
+  if(x.method&&mlist.indexOf(x.method)<0)mlist.unshift(x.method);
+  mlist.forEach(function(m){
     h+='<option'+(m===x.method?' selected':'')+'>'+m+'</option>';});
   h+='</select>';
+  h+='<label class="f">Комментарий (видят родители, не обязательно)</label><input id="ei-note" value="'+esc(x.note||'')+'">';
+  h+='<div class="hint">Возврат денег семье записывается суммой с минусом, например −500.</div>';
   h+='<button class="btn wide" onclick="saveIncEdit(\''+id+'\')">Сохранить</button>';
   showModal(h);
 }
@@ -1138,9 +1147,10 @@ function saveIncEdit(id){
   var x=findOp(Y().incomes,id);if(!x)return;
   var sum=parseFloat($('#ei-sum').value),date=$('#ei-date').value;
   if(!date){toast('Укажите дату');return;}
-  if(!(sum>0)){toast('Укажите сумму больше нуля');return;}
+  if(!sum||!isFinite(sum)){toast('Укажите сумму (возврат — с минусом)');return;}
   snapshot('правка взноса');
   x.article=$('#ei-art').value;x.date=date;x.amount=Math.round(sum);x.method=$('#ei-m').value;
+  var nt=$('#ei-note').value.trim();if(nt)x.note=nt;else delete x.note;
   markDirty();closeModal();render();toast('Взнос исправлен');
 }
 function editExp(id){
