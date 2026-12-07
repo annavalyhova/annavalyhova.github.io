@@ -572,11 +572,10 @@ function kidsListHTML(){
     }else{
       var paid=paidScope(k.id), yr=expYear(k.id), d=debtFor(k.id);
       chip = yr<=0 ? '<span class="chip n">сборов пока нет</span>'
-           : paid>=yr ? '<span class="chip yr">всё сдано за год '+fmt(yr)+' ✓</span>'
+           : paid>=yr ? '<span class="chip yr">год сдан ✓</span>'
            : !openCount(k.id) ? '<span class="chip n">сборы ещё не объявлены</span>'
            : d>0 ? '<span class="chip r">долг '+fmt(d)+'</span>'
-           : d<0 ? '<span class="chip b">всё сдано по текущим сборам ✓ с переплатой</span>'
-                 : '<span class="chip b">всё сдано по текущим сборам ✓</span>';
+                 : '<span class="chip b">текущ.сдано ✓</span>';
       sub = 'сдано '+fmt(paid)+' из '+fmt(yr)+' за год';
     }
     h+='<div class="row" onclick="openKid(\''+k.id+'\')" style="cursor:pointer">'+
