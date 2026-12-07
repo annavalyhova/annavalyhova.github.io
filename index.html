@@ -458,7 +458,7 @@ function render(){
   else h+=viewAdmin();
 
   h+='<footer>'+(REMOTE?'Данные обновляет казначей — страница всегда показывает свежую версию.':'Страница работает без интернета и обновляется вручную.')+
-     '<div class="updated">Касса класса · сборка v'+(DATA.meta.build||1)+'.16'+
+     '<div class="updated">Касса класса · сборка v'+(DATA.meta.build||1)+'.17'+
      (DATA.meta.keeper?' · '+esc(DATA.meta.keeper):'')+'</div></footer>';
   h+='</div>';
 
@@ -605,18 +605,29 @@ function openKid(id){
        return '<div class="sub" style="color:var(--red)">Долг на сегодня: <b>'+fmt(dt)+'</b> — '+
          dl.map(function(r){return esc(r.a.name)+(dl.length>1?' '+fmt(r.d):'');}).join(', ')+'</div>';})()+
      '</div>';
-  artsActive().forEach(function(a){
-    var chip;
+  /* v13.17: «По сборам» — только объявленные (идущие и закрытые); ниже — будущие, ещё не объявленные */
+  function kidRow(a,future){
+    var chip,sub='';
     if(!participates(a,id))chip='<span class="chip n">не участвует</span>';
     else{
-      var p=paidBy(id,a.id),r=rateFor(a,id);
-      chip = p>=r ? '<span class="chip g">'+fmt(p)+' ✓'+(p>r?' (переплата)':'')+'</span>'
+      var p=paidBy(id,a.id),yr=rateYear(a,id),r=(future||isMonthly(a))?yr:rateFor(a,id);
+      chip = p>=r ? '<span class="chip g">'+fmt(p)+' ✓'+(p>yr?' (переплата)':'')+'</span>'
            : p>0 ? '<span class="chip a">'+fmt(p)+' из '+fmt(r)+'</span>'
-                 : '<span class="chip r">не сдано</span>';
+                 : '<span class="chip r">не сдано'+(future?' · '+fmt(r):'')+'</span>';
+      if(isMonthly(a)&&monthsTotal(a))
+      {var dd=isOpen(a)?dueFor(a,id)-p:0;
+        sub='по '+fmt(a.monthly.step)+' в месяц, '+monName(a.monthly.from)+'–'+monName(a.monthly.to)+
+            (p>=yr?'':isOpen(a)?(dd>0?' · <span style="color:var(--red)">долг на сегодня '+fmt(dd)+'</span>':' · на сегодня долга нет ✓'):'');}
     }
     var gift=(a.birthday&&(a.gifts||[]).indexOf(id)>=0)?' <span class="chip b">🎁 подарок вручён</span>':'';
-    h+='<div class="row"><div class="nm">'+(a.birthday?'🎂 ':'')+esc(a.name)+'</div><div>'+chip+gift+'</div></div>';
-  });
+    return '<div class="row"><div class="nm">'+(a.birthday?'🎂 ':'')+esc(a.name)+(sub?'<small>'+sub+'</small>':'')+'</div><div>'+chip+gift+'</div></div>';
+  }
+  var fut=[];
+  artsActive().forEach(function(a){if(isOpen(a))h+=kidRow(a,false);else fut.push(a);});
+  if(fut.length){
+    h+='<h3>Будущие сборы (ещё не объявлены)</h3>';
+    fut.forEach(function(a){h+=kidRow(a,true);});
+  }
   var hist=Y().incomes.filter(function(x){return x.child===id;})
     .sort(function(a,b){return b.date<a.date?-1:1;});
   h+='<h3>История платежей</h3>';
