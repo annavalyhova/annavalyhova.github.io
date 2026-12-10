@@ -458,7 +458,7 @@ function render(){
   else h+=viewAdmin();
 
   h+='<footer>'+(REMOTE?'Данные обновляет казначей — страница всегда показывает свежую версию.':'Страница работает без интернета и обновляется вручную.')+
-     '<div class="updated">Касса класса · сборка v'+(DATA.meta.build||1)+'.17'+
+     '<div class="updated">Касса класса · сборка v'+(DATA.meta.build||1)+'.18'+
      (DATA.meta.keeper?' · '+esc(DATA.meta.keeper):'')+'</div></footer>';
   h+='</div>';
 
@@ -656,19 +656,29 @@ function openArt(id){
     (ymOk(a.monthly.to)?' по '+ymLabel(a.monthly.to):'')+'. '+
     (monthsDone(a)?'Идёт '+monthsDone(a)+'-й месяц'+(monthsTotal(a)?' из '+monthsTotal(a):'')+' — ставка увеличивается сама, первого числа каждого месяца.'
                   :'Сбор ещё не начался — ставка появится '+ymLabel(a.monthly.from)+'.')+'</div>';
+  if(PW&&CONTACTS&&isOpen(a)&&(none.length+part.length))h+='<div class="hint">🔒 Телефоны для обзвона видны только в режиме правки — родители их не видят.</div>';
   h+='<div class="btnrow" style="margin:8px 0 4px">'+
      '<span class="chip g">сдали: '+full.length+'</span>'+
      '<span class="chip a">частично: '+part.length+'</span>'+
      '<span class="chip r">не сдали: '+none.length+'</span>'+
      (out.length?'<span class="chip n">не участвуют: '+out.length+'</span>':'')+'</div>';
-  function block(title,arr,mk){
+  /* v13.18: телефон родителя для обзвона — только в правке казначея (PW+CONTACTS), родители не видят */
+  function callLine(k){
+    if(!PW||!CONTACTS||!k||!isOpen(a))return '';
+    var c=CONTACTS[k.id]||{},ph=String(c.phone||'').trim(),nm=String(c.from||'').trim();
+    if(!ph&&!nm)return '<small>📞 телефон не указан</small>';
+    var d=normPhone(ph);
+    return '<small>📞 '+(ph?(d?'<a href="tel:+'+(d.charAt(0)==='8'&&d.length===11?'7'+d.slice(1):d)+'" onclick="event.stopPropagation()" style="color:var(--acc);font-weight:700;text-decoration:none">'+esc(ph)+'</a>':esc(ph)):'—')+
+      (nm?' ('+esc(nm)+')':'')+'</small>';
+  }
+  function block(title,arr,mk,call){
     if(!arr.length)return '';
     var t='<h3>'+title+'</h3>';
-    arr.forEach(function(r){t+='<div class="row"><div class="nm">'+esc(r.k?r.k.name:r.name)+'</div>'+mk(r)+'</div>';});
+    arr.forEach(function(r){t+='<div class="row"><div class="nm">'+esc(r.k?r.k.name:r.name)+(call?callLine(r.k):'')+'</div>'+mk(r)+'</div>';});
     return t;
   }
-  h+=block('❌ Не сдали ('+none.length+')',none,function(r){return '<span class="chip r">долг '+fmt(r.r)+'</span>';});
-  h+=block('🕗 Сдали частично ('+part.length+')',part,function(r){return '<span class="chip a">сдано '+fmt(r.p)+' · долг '+fmt(r.r-r.p)+'</span>';});
+  h+=block('❌ Не сдали ('+none.length+')',none,function(r){return '<span class="chip r">долг '+fmt(r.r)+'</span>';},true);
+  h+=block('🕗 Сдали частично ('+part.length+')',part,function(r){return '<span class="chip a">сдано '+fmt(r.p)+' · долг '+fmt(r.r-r.p)+'</span>';},true);
   h+=block('✅ Сдали ('+full.length+')',full,function(r){return '<span class="chip g">'+fmt(r.p)+' ✓'+(r.p>r.r?' переплата':'')+'</span>';});
   if(a.alt){
     h+='<h3>💠 Разбивка по вариантам</h3>';
