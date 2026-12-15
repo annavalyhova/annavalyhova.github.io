@@ -470,7 +470,7 @@ function render(){
   else h+=viewAdmin();
 
   h+='<footer>'+(REMOTE?'Данные обновляет казначей — страница всегда показывает свежую версию.':'Страница работает без интернета и обновляется вручную.')+
-     '<div class="updated">Касса класса · сборка v'+(DATA.meta.build||1)+'.24'+
+     '<div class="updated">Касса класса · сборка v'+(DATA.meta.build||1)+'.26'+
      (DATA.meta.keeper?' · '+esc(DATA.meta.keeper):'')+'</div></footer>';
   h+='</div>';
 
@@ -497,15 +497,22 @@ function viewSummary(){
   h+='<div class="row"><div class="nm">Есть долг по объявленным сборам</div><span class="chip '+(dc?'r':'g')+'">'+(dc?dc+' чел.':'все сдали ✓')+'</span></div>';
   h+='</div>';
 
+  h+=artsSummaryCard('openArt','Нажмите на сбор — откроется список, кто сдал, а кто нет.');
+  return h;
+}
+
+/* v13.26: карточка «Сборы: собрано и потрачено» — на Сводке и на вкладке Расходы */
+function artsSummaryCard(fn,hint){
+  var h='';
   h+='<div class="card"><h2>🎯 Сборы: собрано и потрачено</h2>';
   var arts=artsActive();
   if(!arts.length)h+='<div class="empty">Сборы ещё не объявлены</div>';
-  else h+='<div class="hint" style="margin-bottom:2px">Нажмите на сбор — откроется список, кто сдал, а кто нет.</div>';
+  else h+='<div class="hint" style="margin-bottom:2px">'+hint+'</div>';
   arts.forEach(function(a){
     var expected=0;kidsActive().forEach(function(k){if(participates(a,k.id))expected+=rateFor(a,k.id);});
     var got=artCollected(a.id), spent=artSpent(a.id);
     var pct=expected>0?Math.min(100,Math.round(got/expected*100)):0;
-    h+='<div style="margin:12px 0 14px;cursor:pointer" onclick="openArt(\''+a.id+'\')">';
+    h+='<div style="margin:12px 0 14px;cursor:pointer" onclick="'+fn+'(\''+a.id+'\')">';
     h+='<div style="display:flex;justify-content:space-between;gap:8px"><b>'+(a.birthday?'🎂 ':'')+esc(a.name)+' <span style="font-weight:400;color:var(--muted)">('+rateShort(a)+')</span></b>'+
        '<span class="chip a">'+rateText(a)+' / чел.</span></div>';
     h+='<div class="pbar'+(pct>=100?' done':'')+'"><i style="width:'+pct+'%"></i></div>';
@@ -516,7 +523,32 @@ function viewSummary(){
   h+='</div>';
   return h;
 }
-
+/* v13.26: окно «собрано и на что потрачено» по статье ('' — общая касса) */
+function openSpend(id){
+  var a=id?artById(id):null;
+  var exps=Y().expenses.filter(function(x){return (x.article||'')===(id||'');}).sort(function(p,q){return p.date<q.date?1:-1;});
+  var spent=0;exps.forEach(function(x){spent+=x.amount;});
+  var h='<h2>💸 '+esc(a?a.name:'Общая касса (без статьи)')+'<button class="x" onclick="closeModal()">✕</button></h2>';
+  if(a){
+    var got=artCollected(a.id),expected=0;kidsActive().forEach(function(k){if(participates(a,k.id))expected+=rateFor(a,k.id);});
+    h+='<div class="hint">Ставка '+rateShort(a)+' с человека</div>';
+    h+='<div class="row"><div class="nm">Собрано</div><span class="money pos">+'+fmt(got)+'</span></div>';
+    h+='<div class="row"><div class="nm">Ожидается к сбору на сегодня</div><span class="money">'+fmt(expected)+'</span></div>';
+    h+='<div class="row"><div class="nm">Потрачено</div><span class="money neg">−'+fmt(spent)+'</span></div>';
+    h+='<div class="row"><div class="nm"><b>Остаток по статье</b></div><span class="money" style="color:var(--acc)">'+fmt(got-spent)+'</span></div>';
+  }else{
+    h+='<div class="hint">Траты, не привязанные к сбору, — оплачены из общего остатка кассы (в том числе из переноса с прошлого года: '+fmt(Y().startBalance||0)+').</div>';
+    h+='<div class="row"><div class="nm"><b>Потрачено</b></div><span class="money neg">−'+fmt(spent)+'</span></div>';
+  }
+  h+='<h3>На что потрачено</h3>';
+  if(!exps.length)h+='<div class="empty">По этой статье трат пока не было</div>';
+  exps.forEach(function(x){
+    h+='<div class="exp-item"><div class="top"><span>'+esc(x.desc||'')+'</span><span class="money neg">−'+fmt(x.amount)+'</span></div>'+
+       '<div class="dt">'+dateRu(x.date)+'</div></div>';
+  });
+  if(a)h+='<button class="btn sec wide" style="margin-top:10px" onclick="openArt(\''+a.id+'\')">👥 Кто сдал, а кто нет</button>';
+  showModal(h);
+}
 /* ===== ВЗНОСЫ (дети) ===== */
 var kidsFilter='';
 function viewKids(){
@@ -674,6 +706,15 @@ function openArt(id){
      '<span class="chip a">частично: '+part.length+'</span>'+
      '<span class="chip r">не сдали: '+none.length+'</span>'+
      (out.length?'<span class="chip n">не участвуют: '+out.length+'</span>':'')+'</div>';
+  /* v13.25: на что потрачено по этому сбору */
+  var exps=Y().expenses.filter(function(x){return x.article===a.id;}).sort(function(p,q){return p.date<q.date?1:-1;});
+  var got=artCollected(a.id),spent=artSpent(a.id);
+  h+='<h3>💸 Потрачено '+fmt(spent)+' из собранных '+fmt(got)+' · остаток '+fmt(got-spent)+'</h3>';
+  if(!exps.length)h+='<div class="hint">По этому сбору трат пока не было.</div>';
+  exps.forEach(function(x){
+    h+='<div class="exp-item"><div class="top"><span>'+esc(x.desc||'')+'</span><span class="money neg">−'+fmt(x.amount)+'</span></div>'+
+       '<div class="dt">'+dateRu(x.date)+'</div></div>';
+  });
   /* v13.18: телефон родителя для обзвона — только в правке казначея (PW+CONTACTS), родители не видят */
   function callLine(k){
     if(!PW||!CONTACTS||!k||!isOpen(a))return '';
@@ -731,7 +772,8 @@ function viewExpenses(){
   (Y().notes||[]).forEach(function(n){
     h+='<div class="note">ℹ️ <b>Справочно:</b> '+esc(n.text)+'</div>';
   });
-  h+='<div class="card"><h2>📉 Расходы по статьям</h2>';
+  h+=artsSummaryCard('openSpend','Нажмите на сбор — откроется, сколько собрано и на что именно потрачено.');
+  h+='<div class="card"><h2>📉 Расходы по статьям</h2><div class="hint" style="margin-bottom:6px">Нажмите на статью — откроется, сколько собрано и на что именно потрачено.</div>';
   var totals={},max=0;
   Y().expenses.forEach(function(x){totals[x.article||'']=(totals[x.article||'']||0)+x.amount;});
   var keys=Object.keys(totals).sort(function(a,b){return totals[b]-totals[a];});
@@ -739,7 +781,7 @@ function viewExpenses(){
   if(!keys.length)h+='<div class="empty">Расходов пока не было</div>';
   keys.forEach(function(k){
     var w=max>0?Math.max(3,Math.round(totals[k]/max*100)):0;
-    h+='<div class="bar-row"><div class="bl">'+esc(artName(k))+'</div>'+
+    h+='<div class="bar-row"'+' style="cursor:pointer" onclick="openSpend(\''+k+'\')"'+'><div class="bl">'+esc(artName(k))+'</div>'+
        '<div class="bt"><i style="width:'+w+'%"></i></div><div class="bv">'+fmt(totals[k])+'</div></div>';
   });
   h+='</div>';
