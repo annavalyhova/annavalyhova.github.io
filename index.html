@@ -458,7 +458,7 @@ function render(){
   else h+=viewAdmin();
 
   h+='<footer>'+(REMOTE?'Данные обновляет казначей — страница всегда показывает свежую версию.':'Страница работает без интернета и обновляется вручную.')+
-     '<div class="updated">Касса класса · сборка v'+(DATA.meta.build||1)+'.18'+
+     '<div class="updated">Касса класса · сборка v'+(DATA.meta.build||1)+'.19'+
      (DATA.meta.keeper?' · '+esc(DATA.meta.keeper):'')+'</div></footer>';
   h+='</div>';
 
@@ -1016,8 +1016,49 @@ function addIncCustom(kidId){
 }
 
 /* --- расход --- */
+/* v13.19: возврат денег семье — отрицательный взнос с комментарием, попадает в историю ребёнка */
+var rfKid='',rfArt='';
+function rfHintHTML(){
+  if(!rfKid||!rfArt)return 'Выберите ребёнка и сбор — здесь появится, сколько семья сдала по этому сбору.';
+  var p=paidBy(rfKid,rfArt),a=artById(rfArt);
+  return 'Сдано по сбору «'+esc(a?a.name:'')+'»: '+fmt(p)+'. Вернуть можно не больше этой суммы.';
+}
+function rfUpd(){rfKid=$('#rf-kid').value;rfArt=$('#rf-art').value;var e=document.getElementById('rf-hint');if(e)e.innerHTML=rfHintHTML();}
+function adminRefund(){
+  var h='<div class="card"><h2>↩ Возврат денег семье</h2>';
+  h+='<div class="hint" style="margin-bottom:8px">Когда семье возвращают лишнее, записывайте это здесь, а не расходом: возврат уменьшит сданное по сбору и появится в истории ребёнка с комментарием.</div>';
+  h+='<div class="grid2"><div><label class="f">Ребёнок</label><select id="rf-kid" onchange="rfUpd()"><option value="">— выберите —</option>';
+  kidsActive().forEach(function(k){h+='<option value="'+k.id+'"'+(k.id===rfKid?' selected':'')+'>'+esc(k.name)+'</option>';});
+  h+='</select></div><div><label class="f">Сбор</label><select id="rf-art" onchange="rfUpd()"><option value="">— выберите —</option>';
+  Y().articles.forEach(function(a){h+='<option value="'+a.id+'"'+(a.id===rfArt?' selected':'')+'>'+esc(a.name)+(a.active===false?' (архив)':'')+'</option>';});
+  h+='</select></div></div>';
+  h+='<div class="hint" id="rf-hint">'+rfHintHTML()+'</div>';
+  h+='<div class="grid2"><div><label class="f">Дата</label><input type="date" id="rf-date" value="'+todayISO()+'"></div>';
+  h+='<div><label class="f">Сумма возврата, ₽</label><input type="number" id="rf-sum" inputmode="numeric" placeholder="Например, 500"></div></div>';
+  h+='<label class="f">Как вернули</label><select id="rf-m">';
+  ['перевод с карты','Сбер','Тинькофф','ВТБ','Озон','Альфа','наличные','другое'].forEach(function(m){h+='<option>'+m+'</option>';});
+  h+='</select>';
+  h+='<label class="f">Причина (обязательно, видят родители)</label><input id="rf-note" placeholder="Например: взнос снижен, возвращено лишнее">';
+  h+='<button class="btn wide" onclick="addRefund()">Записать возврат</button></div>';
+  return h;
+}
+function addRefund(){
+  var kid=$('#rf-kid').value,art=$('#rf-art').value,date=$('#rf-date').value,sum=Math.round(Math.abs(parseFloat($('#rf-sum').value))),note=$('#rf-note').value.trim(),m=$('#rf-m').value;
+  if(!kid){toast('Выберите ребёнка');return;}
+  if(!art){toast('Выберите сбор');return;}
+  if(!date){toast('Укажите дату');return;}
+  if(!sum||!isFinite(sum)){toast('Укажите сумму возврата');return;}
+  if(!note){toast('Напишите причину возврата');return;}
+  var k=kidById(kid),p=paidBy(kid,art);
+  if(sum>p&&!confirm('Возврат '+fmt(sum)+' больше, чем сдано по сбору ('+fmt(p)+'). Всё равно записать?'))return;
+  if(!confirm('Записать возврат '+fmt(sum)+' семье «'+k.name+'» по сбору «'+artName(art)+'»?'))return;
+  snapshot('возврат семье: '+k.name);
+  Y().incomes.push({id:uid(),date:date,child:kid,article:art,amount:-sum,method:m,note:note,batch:uid()});
+  rfKid='';rfArt='';
+  markDirty();render();toast('Возврат записан: '+k.name.split(' ')[0]+' −'+fmt(sum));
+}
 function adminExpense(){
-  var h='<div class="card"><h2>➖ Записать расход</h2>';
+  var h=adminRefund()+'<div class="card"><h2>➖ Записать расход</h2>';
   h+='<div class="grid2"><div><label class="f">Статья</label><select id="ex-art">';
   Y().articles.forEach(function(a){h+='<option value="'+a.id+'">'+esc(a.name)+(a.active===false?' (архив)':'')+'</option>';});
   h+='<option value="">Общая касса (без статьи)</option></select></div>';
@@ -1025,7 +1066,7 @@ function adminExpense(){
   h+='<label class="f">Сумма, ₽</label><input type="number" id="ex-sum" inputmode="numeric" placeholder="Например, 1500">';
   h+='<label class="f">На что потрачено (обязательно)</label><input id="ex-desc" placeholder="Например: букет учителю на 1 сентября">';
   h+='<button class="btn wide" onclick="addExp()">Добавить расход</button>';
-  h+='<div class="hint">Описание увидят все родители — пишите так, чтобы через год было понятно. Исправить или удалить расход можно во вкладке «📒 Журнал».</div></div>';
+  h+='<div class="hint">Описание увидят все родители — пишите так, чтобы через год было понятно. Деньги, возвращённые семье, сюда не записывайте — для этого карточка «↩ Возврат денег семье» выше. Исправить или удалить расход можно во вкладке «📒 Журнал».</div></div>';
   h+='<div class="card"><h2>ℹ️ Справочные примечания</h2>';
   h+='<div class="hint" style="margin-bottom:8px">Показываются всем на вкладке «Расходы», но деньгами не являются и в кассе не участвуют. Например: «пособия куплены в прошлом году».</div>';
   (Y().notes||[]).forEach(function(n){
