@@ -470,7 +470,7 @@ function render(){
   else h+=viewAdmin();
 
   h+='<footer>'+(REMOTE?'Данные обновляет казначей — страница всегда показывает свежую версию.':'Страница работает без интернета и обновляется вручную.')+
-     '<div class="updated">Касса класса · сборка v'+(DATA.meta.build||1)+'.26'+
+     '<div class="updated">Касса класса · сборка v'+(DATA.meta.build||1)+'.28'+
      (DATA.meta.keeper?' · '+esc(DATA.meta.keeper):'')+'</div></footer>';
   h+='</div>';
 
@@ -706,15 +706,6 @@ function openArt(id){
      '<span class="chip a">частично: '+part.length+'</span>'+
      '<span class="chip r">не сдали: '+none.length+'</span>'+
      (out.length?'<span class="chip n">не участвуют: '+out.length+'</span>':'')+'</div>';
-  /* v13.25: на что потрачено по этому сбору */
-  var exps=Y().expenses.filter(function(x){return x.article===a.id;}).sort(function(p,q){return p.date<q.date?1:-1;});
-  var got=artCollected(a.id),spent=artSpent(a.id);
-  h+='<h3>💸 Потрачено '+fmt(spent)+' из собранных '+fmt(got)+' · остаток '+fmt(got-spent)+'</h3>';
-  if(!exps.length)h+='<div class="hint">По этому сбору трат пока не было.</div>';
-  exps.forEach(function(x){
-    h+='<div class="exp-item"><div class="top"><span>'+esc(x.desc||'')+'</span><span class="money neg">−'+fmt(x.amount)+'</span></div>'+
-       '<div class="dt">'+dateRu(x.date)+'</div></div>';
-  });
   /* v13.18: телефон родителя для обзвона — только в правке казначея (PW+CONTACTS), родители не видят */
   function callLine(k){
     if(!PW||!CONTACTS||!k||!isOpen(a))return '';
@@ -772,7 +763,6 @@ function viewExpenses(){
   (Y().notes||[]).forEach(function(n){
     h+='<div class="note">ℹ️ <b>Справочно:</b> '+esc(n.text)+'</div>';
   });
-  h+=artsSummaryCard('openSpend','Нажмите на сбор — откроется, сколько собрано и на что именно потрачено.');
   h+='<div class="card"><h2>📉 Расходы по статьям</h2><div class="hint" style="margin-bottom:6px">Нажмите на статью — откроется, сколько собрано и на что именно потрачено.</div>';
   var totals={},max=0;
   Y().expenses.forEach(function(x){totals[x.article||'']=(totals[x.article||'']||0)+x.amount;});
