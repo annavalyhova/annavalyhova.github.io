@@ -380,6 +380,25 @@ function noticeCounts(a,parts,closed){
   }
   return noticeLine(a,parts,rateFor(a),'',closed);
 }
+/* v13.24: автоматический текст плашки; казначей может заменить его своим (noticeTitle / noticeText) */
+var MONS_GEN=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+function monGen(v){return ymOk(v)?MONS_GEN[(+String(v).split('-')[1])-1]:String(v||'');}
+function noticeAuto(a,closed){
+  var ttl,note,qn='«'+esc(a.name)+'»',per=isMonthly(a)?'по '+fmt(a.monthly.step)+' в месяц':'';
+    if(closed){
+      ttl='Сбор закрыт: '+esc(a.name);
+      note=(isMonthly(a)?per:rateText(a)+' с человека')+' · плашка уйдёт, когда сдадут все';
+    }else if(isMonthly(a)){
+      var nm=noticeMonth(a);
+      if(nm.mode==='over'&&a.monthly.paused){ttl='Сбор '+qn+' приостановлен';note='Взносы приняты с '+monGen(a.monthly.from)+' по '+nm.label+' включительно — '+fmt(rateYear(a))+' с семьи. Если сбор возобновится, об этом сообщат отдельно.';}
+      else if(nm.mode==='over'){ttl='Сбор '+qn+' завершён';note='Все месяцы пройдены — плашку можно убрать.';}
+      else if(nm.mode==='last'){ttl='Идёт последний месяц сбора '+qn+' — '+nm.label;note='Предыдущие месяцы желательно закрыть · '+per;}
+      else if(nm.mode==='soon'){ttl='Сбор на '+qn+' ещё не начался';note='Первый месяц — '+nm.label+' · '+per;}
+      else{ttl='Открыт сбор на '+qn+' за '+nm.label;note='Предыдущие месяцы желательно закрыть · '+per;}
+    }else{ttl='Идёт сбор: '+esc(a.name);note=rateText(a)+' с человека';}
+  return {ttl:ttl,note:note};
+}
+function stripTags(h){var d=document.createElement('div');d.innerHTML=h;return d.textContent||'';}
 function noticeMonth(a){
   var from=a.monthly.from,to=a.monthly.to,now=ymNow(),nx=ymShift(now,1);
   if(ymOk(to)&&ymNum(now)>ymNum(to))return {mode:'over',label:monName(to)};
@@ -431,18 +450,8 @@ function render(){
     var full=0;parts.forEach(function(k){if(paidBy(k.id,a.id)>=rateFor(a,k.id))full++;});
     var rest=parts.length-full;
     if(closed&&rest<=0)return; /* закрытый сбор уходит сам, когда сдали все */
-    var ttl,note,qn='«'+esc(a.name)+'»',per=isMonthly(a)?'по '+fmt(a.monthly.step)+' в месяц':'';
-    if(closed){
-      ttl='Сбор закрыт: '+esc(a.name);
-      note=(isMonthly(a)?per:rateText(a)+' с человека')+' · плашка уйдёт, когда сдадут все';
-    }else if(isMonthly(a)){
-      var nm=noticeMonth(a);
-      if(nm.mode==='over'&&a.monthly.paused){ttl='Сбор '+qn+' приостановлен';note='Взносы приняты по '+nm.label+' включительно — '+fmt(rateYear(a))+' с семьи. Если сбор возобновится, об этом сообщат отдельно.';}
-      else if(nm.mode==='over'){ttl='Сбор '+qn+' завершён';note='Все месяцы пройдены — плашку можно убрать.';}
-      else if(nm.mode==='last'){ttl='Идёт последний месяц сбора '+qn+' — '+nm.label;note='Предыдущие месяцы желательно закрыть · '+per;}
-      else if(nm.mode==='soon'){ttl='Сбор на '+qn+' ещё не начался';note='Первый месяц — '+nm.label+' · '+per;}
-      else{ttl='Открыт сбор на '+qn+' за '+nm.label;note='Предыдущие месяцы желательно закрыть · '+per;}
-    }else{ttl='Идёт сбор: '+esc(a.name);note=rateText(a)+' с человека';}
+    var au=noticeAuto(a,closed);
+    var ttl=a.noticeTitle?esc(a.noticeTitle):au.ttl, note=a.noticeText?esc(a.noticeText):au.note;
     h+='<div class="notice-card'+(closed?' off':'')+'" onclick="openArt(\''+a.id+'\')">'+
        '<span class="nico">'+(closed?'📋':'📣')+'</span><div class="ntx"><b>'+ttl+'</b>'+
        '<div class="nsub2">'+note+'</div>'+
@@ -461,7 +470,7 @@ function render(){
   else h+=viewAdmin();
 
   h+='<footer>'+(REMOTE?'Данные обновляет казначей — страница всегда показывает свежую версию.':'Страница работает без интернета и обновляется вручную.')+
-     '<div class="updated">Касса класса · сборка v'+(DATA.meta.build||1)+'.23'+
+     '<div class="updated">Касса класса · сборка v'+(DATA.meta.build||1)+'.24'+
      (DATA.meta.keeper?' · '+esc(DATA.meta.keeper):'')+'</div></footer>';
   h+='</div>';
 
@@ -1388,6 +1397,12 @@ function editArt(id){
   h+='<div class="checkrow" style="margin-top:10px"><input type="checkbox" id="a-bd"'+(a.birthday?' checked':'')+'><label for="a-bd">🎂 Особый тип: сбор на дни рождения детей</label></div>'+
   '<div class="hint" style="margin:-2px 0 4px 30px">Приложение не угадывает тип по названию, поэтому галочка есть у каждого сбора — но нужна она обычно только одному: у него появляются отметки «подарок вручён» и связь с вкладкой 🎂 ДР. У обычных сборов оставьте её пустой.</div>';
   h+='<div class="checkrow"><input type="checkbox" id="a-nt"'+(a.notice?' checked':'')+'><label for="a-nt">📣 Объявить сбор родителям — плашка на главной, её видят все. С этого момента сбор входит в долги. Первое нажатие ✕ на плашке закрывает сбор: она станет серой и останется висеть со списком тех, кто не сдал. Второе нажатие убирает её совсем</label></div>';
+  var au0=id?noticeAuto(a,!!a.nclosed):null;
+  h+='<h3>✏️ Текст плашки на главной (не обязательно)</h3>'+
+     '<label class="f">Заголовок плашки</label><input id="a-nt-ttl" value="'+esc(a.noticeTitle||'')+'" placeholder="'+esc(au0?stripTags(au0.ttl):'Пусто — заголовок составится сам')+'">'+
+     '<label class="f">Текст плашки</label><textarea id="a-nt-txt" rows="3" placeholder="'+esc(au0?stripTags(au0.note):'Пусто — текст составится сам')+'">'+esc(a.noticeText||'')+'</textarea>'+
+     '<div class="hint">Оставьте поле пустым — приложение напишет текст само (он виден серым в поле). Впишите свой — на плашке будет ваш. Чтобы вернуть автоматический, сотрите текст и сохраните.'+
+     (au0?' <button class="btn sm sec" type="button" onclick="$(\'#a-nt-ttl\').value=$(\'#a-nt-ttl\').placeholder;$(\'#a-nt-txt\').value=$(\'#a-nt-txt\').placeholder">Подставить текущий текст для правки</button>':'')+'</div>';
   if(id){
     var st=artStatus(a);
     h+='<h3>Статус сбора</h3><div class="hint">'+st.ic+' <b>'+st.txt+'</b> — '+
@@ -1451,7 +1466,7 @@ function saveArt(id){
     if(moTo&&!ymOk(moTo)){toast('Последний месяц указан неверно — формат 2027-05');return;}
     if(moTo&&ymNum(moTo)<ymNum(moFrom)){toast('Последний месяц раньше первого');return;}
   }else if(!(rate>=0)){toast('Укажите ставку (можно 0)');return;}
-  var bd=$('#a-bd').checked,nt=$('#a-nt').checked;
+  var bd=$('#a-bd').checked,nt=$('#a-nt').checked,ntTtl=$('#a-nt-ttl').value.trim(),ntTxt=$('#a-nt-txt').value.trim();
   var altRate=parseFloat($('#a-alt-rate').value),altLab=$('#a-alt-lab').value.trim(),mainLab=$('#a-lab').value.trim();
   var baseRate=(rate>=0)?Math.round(rate):0;
   snapshot(id?'правка сбора':'новый сбор');
@@ -1460,6 +1475,8 @@ function saveArt(id){
     if(!nt||!prevNt)delete a.nclosed;}
   else{a={id:uid(),name:name,rate:baseRate,active:true,birthday:bd,notice:nt,excluded:[],gifts:[]};Y().articles.push(a);}
   if(nt)a.opened=true;
+  if(ntTtl)a.noticeTitle=ntTtl;else delete a.noticeTitle;
+  if(ntTxt)a.noticeText=ntTxt;else delete a.noticeText;
   a.label=mainLab||undefined;
   if(altRate>0&&!moOn){a.alt={rate:Math.round(altRate),label:altLab||'вариант 2'};a.altKids=a.altKids||[];}
   else{delete a.alt;delete a.altKids;}
